@@ -1,257 +1,294 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useMiniKit } from '@coinbase/onchainkit/minikit';
 import { AppShell } from '@/components/AppShell';
+import { ConnectWallet } from '@/components/ConnectWallet';
 import { FighterCard } from '@/components/FighterCard';
-import { MatchLobby } from '@/components/MatchLobby';
 import { BattleArena } from '@/components/BattleArena';
-import { Fighter } from '@/lib/types';
+import { Shop } from '@/components/Shop';
+import { Leaderboard } from '@/components/Leaderboard';
+import { useGameStore, useCurrentScreen, useSelectedFighter, useUserFighters } from '@/lib/store';
 import { generateMockFighter } from '@/lib/utils';
-import { ARENA_MODES } from '@/lib/constants';
-import { Sword, Trophy, Users, Plus } from 'lucide-react';
-
-type GameScreen = 'home' | 'fighters' | 'matchmaking' | 'battle' | 'result';
+import { Coins, Trophy, ShoppingCart, Swords, Users, Home } from 'lucide-react';
+import { motion } from 'framer-motion';
 
 export default function HomePage() {
   const { setFrameReady } = useMiniKit();
-  const [currentScreen, setCurrentScreen] = useState<GameScreen>('home');
-  const [selectedFighter, setSelectedFighter] = useState<Fighter | null>(null);
-  const [userFighters, setUserFighters] = useState<Fighter[]>([]);
-  const [matchmakingMode, setMatchmakingMode] = useState<'waiting' | 'ready'>('waiting');
-  const [battleResult, setBattleResult] = useState<'player' | 'opponent' | null>(null);
+  const currentScreen = useCurrentScreen();
+  const selectedFighter = useSelectedFighter();
+  const userFighters = useUserFighters();
+  const { 
+    setCurrentScreen, 
+    setSelectedFighter, 
+    addFighter, 
+    tokenBalance, 
+    addTokens,
+    addNotification,
+    currentUser,
+    setCurrentUser
+  } = useGameStore();
 
   useEffect(() => {
     setFrameReady();
     
-    // Generate mock fighters for the user
-    const mockFighters = [
-      generateMockFighter('fighter1', 'user1'),
-      generateMockFighter('fighter2', 'user1'),
-      generateMockFighter('fighter3', 'user1'),
-    ];
-    setUserFighters(mockFighters);
-    setSelectedFighter(mockFighters[0]);
-  }, [setFrameReady]);
+    // Initialize demo data
+    if (userFighters.length === 0) {
+      const mockFighters = [
+        generateMockFighter('fighter_1', 'demo_user', 'rare'),
+        generateMockFighter('fighter_2', 'demo_user', 'common'),
+        generateMockFighter('fighter_3', 'demo_user', 'epic'),
+      ];
+      
+      mockFighters.forEach(fighter => addFighter(fighter));
+      setSelectedFighter(mockFighters[0]);
+      
+      // Add some demo tokens
+      addTokens(500);
+      
+      // Set demo user
+      if (!currentUser) {
+        setCurrentUser({
+          userId: 'demo_user',
+          walletAddress: '0x1234...5678',
+          ownedFighters: mockFighters.map(f => f.fighterId),
+          tokenBalance: 500,
+          xp: 1250,
+          wins: 12,
+          losses: 8,
+        });
+      }
 
-  const handleStartMatchmaking = (mode: string) => {
-    if (!selectedFighter) return;
-    setCurrentScreen('matchmaking');
-    setMatchmakingMode('waiting');
-    
-    // Simulate finding a match
-    setTimeout(() => {
-      setMatchmakingMode('ready');
-    }, 3000);
+      // Welcome notification
+      addNotification({
+        type: 'info',
+        title: 'Welcome to Faith Fighters Arena!',
+        message: 'Your fighters are ready for battle. Start by exploring the arena!'
+      });
+    }
+  }, [setFrameReady, userFighters.length, addFighter, setSelectedFighter, addTokens, currentUser, setCurrentUser, addNotification]);
+
+  // Screen routing
+  const renderCurrentScreen = () => {
+    switch (currentScreen) {
+      case 'battle':
+        if (!selectedFighter) {
+          setCurrentScreen('home');
+          return null;
+        }
+        return <BattleArena playerFighter={selectedFighter} onBattleEnd={() => setCurrentScreen('home')} />;
+      
+      case 'shop':
+        return <Shop />;
+      
+      case 'leaderboard':
+        return <Leaderboard />;
+      
+      case 'fighters':
+        return <FighterManagement />;
+      
+      default:
+        return <HomeScreen />;
+    }
   };
 
-  const handleStartBattle = () => {
-    setCurrentScreen('battle');
-  };
+  return (
+    <AppShell>
+      {renderCurrentScreen()}
+    </AppShell>
+  );
+}
 
-  const handleBattleEnd = (winner: 'player' | 'opponent') => {
-    setBattleResult(winner);
-    setCurrentScreen('result');
-  };
+function HomeScreen() {
+  const { setCurrentScreen, tokenBalance } = useGameStore();
+  const selectedFighter = useSelectedFighter();
+  const userFighters = useUserFighters();
 
-  const handleBackToHome = () => {
-    setCurrentScreen('home');
-    setBattleResult(null);
-    setMatchmakingMode('waiting');
-  };
+  const menuItems = [
+    {
+      id: 'battle',
+      title: 'Battle Arena',
+      description: 'Fight other players and earn rewards',
+      icon: <Swords className="w-8 h-8" />,
+      color: 'from-red-500 to-orange-500',
+      disabled: !selectedFighter,
+    },
+    {
+      id: 'fighters',
+      title: 'My Fighters',
+      description: 'Manage and upgrade your fighters',
+      icon: <Users className="w-8 h-8" />,
+      color: 'from-blue-500 to-cyan-500',
+      disabled: false,
+    },
+    {
+      id: 'shop',
+      title: 'Fighter Shop',
+      description: 'Acquire new fighters and items',
+      icon: <ShoppingCart className="w-8 h-8" />,
+      color: 'from-green-500 to-emerald-500',
+      disabled: false,
+    },
+    {
+      id: 'leaderboard',
+      title: 'Leaderboard',
+      description: 'See top fighters and rankings',
+      icon: <Trophy className="w-8 h-8" />,
+      color: 'from-yellow-500 to-orange-500',
+      disabled: false,
+    },
+  ];
 
-  const renderHomeScreen = () => (
-    <div className="space-y-6">
-      {/* Welcome Section */}
-      <div className="glass-card p-6 text-center">
-        <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center animate-float">
-          <span className="text-3xl">⚔️</span>
+  return (
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="text-center">
+        <motion.h1 
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-4xl font-bold text-glow mb-2"
+        >
+          Faith Fighters Arena
+        </motion.h1>
+        <motion.p 
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
+          className="text-gray-300"
+        >
+          Own, Train, and Battle Your NFT Fighters on Base
+        </motion.p>
+      </div>
+
+      {/* Wallet & Stats */}
+      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
+        <ConnectWallet />
+        
+        <div className="glass-card p-3 flex items-center space-x-2">
+          <Coins className="w-5 h-5 text-yellow-400" />
+          <span className="font-bold">{tokenBalance}</span>
+          <span className="text-sm text-gray-400">tokens</span>
         </div>
-        <h1 className="text-2xl font-bold mb-2 text-glow">Welcome to the Arena</h1>
-        <p className="text-gray-400">Choose your fighter and prove your worth in battle</p>
       </div>
 
       {/* Selected Fighter */}
       {selectedFighter && (
-        <div className="space-y-4">
-          <h2 className="text-lg font-bold">Your Selected Fighter</h2>
-          <FighterCard 
-            fighter={selectedFighter} 
-            selected={true}
-            onClick={() => setCurrentScreen('fighters')}
-          />
-        </div>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.2 }}
+        >
+          <h2 className="text-xl font-bold text-white mb-4 text-center">Active Fighter</h2>
+          <div className="flex justify-center">
+            <FighterCard
+              fighter={selectedFighter}
+              selected={true}
+              onClick={() => setCurrentScreen('fighters')}
+            />
+          </div>
+        </motion.div>
       )}
 
-      {/* Arena Modes */}
-      <div className="space-y-4">
-        <h2 className="text-lg font-bold">Choose Battle Mode</h2>
-        <div className="grid gap-3">
-          {ARENA_MODES.map((mode) => (
-            <button
-              key={mode.id}
-              onClick={() => handleStartMatchmaking(mode.id)}
-              disabled={!selectedFighter}
-              className="glass-card p-4 text-left hover:bg-opacity-15 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <div className="flex items-center space-x-3">
-                <span className="text-2xl">{mode.icon}</span>
-                <div>
-                  <h3 className="font-semibold">{mode.name}</h3>
-                  <p className="text-sm text-gray-400">{mode.description}</p>
-                </div>
+      {/* Menu Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {menuItems.map((item, index) => (
+          <motion.button
+            key={item.id}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.3 + index * 0.1 }}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => !item.disabled && setCurrentScreen(item.id as any)}
+            disabled={item.disabled}
+            className={`glass-card p-6 text-left hover:bg-opacity-15 transition-all duration-200 ${
+              item.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+            }`}
+          >
+            <div className="flex items-start space-x-4">
+              <div className={`p-3 rounded-lg bg-gradient-to-r ${item.color}`}>
+                {item.icon}
               </div>
-            </button>
-          ))}
-        </div>
+              <div className="flex-1">
+                <h3 className="font-bold text-lg mb-1">{item.title}</h3>
+                <p className="text-sm text-gray-400">{item.description}</p>
+                {item.disabled && (
+                  <p className="text-xs text-red-400 mt-1">Select a fighter first</p>
+                )}
+              </div>
+            </div>
+          </motion.button>
+        ))}
       </div>
 
       {/* Quick Stats */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="glass-card p-4 text-center">
-          <Trophy className="w-6 h-6 mx-auto mb-2 text-yellow-400" />
-          <div className="text-lg font-bold">12</div>
-          <div className="text-xs text-gray-400">Wins</div>
-        </div>
-        <div className="glass-card p-4 text-center">
-          <Sword className="w-6 h-6 mx-auto mb-2 text-red-400" />
-          <div className="text-lg font-bold">8</div>
-          <div className="text-xs text-gray-400">Battles</div>
-        </div>
-        <div className="glass-card p-4 text-center">
-          <Users className="w-6 h-6 mx-auto mb-2 text-blue-400" />
-          <div className="text-lg font-bold">{userFighters.length}</div>
-          <div className="text-xs text-gray-400">Fighters</div>
+      <div className="glass-card p-4">
+        <h3 className="font-bold mb-3 text-center">Arena Stats</h3>
+        <div className="grid grid-cols-3 gap-4 text-center">
+          <div>
+            <div className="text-2xl font-bold text-blue-400">{userFighters.length}</div>
+            <div className="text-sm text-gray-400">Fighters</div>
+          </div>
+          <div>
+            <div className="text-2xl font-bold text-green-400">12</div>
+            <div className="text-sm text-gray-400">Wins</div>
+          </div>
+          <div>
+            <div className="text-2xl font-bold text-purple-400">1250</div>
+            <div className="text-sm text-gray-400">Rating</div>
+          </div>
         </div>
       </div>
     </div>
   );
+}
 
-  const renderFightersScreen = () => (
+function FighterManagement() {
+  const { setCurrentScreen, setSelectedFighter } = useGameStore();
+  const userFighters = useUserFighters();
+  const selectedFighter = useSelectedFighter();
+
+  return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Your Fighters</h1>
-        <button className="btn-primary flex items-center space-x-2">
-          <Plus className="w-4 h-4" />
-          <span>Acquire Fighter</span>
+        <div>
+          <h1 className="text-2xl font-bold text-glow">My Fighters</h1>
+          <p className="text-gray-400">Manage and upgrade your fighters</p>
+        </div>
+        
+        <button
+          onClick={() => setCurrentScreen('home')}
+          className="btn-secondary flex items-center space-x-2"
+        >
+          <Home className="w-4 h-4" />
+          <span>Home</span>
         </button>
       </div>
 
-      <div className="space-y-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {userFighters.map((fighter) => (
           <FighterCard
             key={fighter.fighterId}
             fighter={fighter}
             selected={selectedFighter?.fighterId === fighter.fighterId}
-            onClick={() => {
-              setSelectedFighter(fighter);
-              setCurrentScreen('home');
-            }}
+            onClick={() => setSelectedFighter(fighter)}
           />
         ))}
       </div>
 
-      <button
-        onClick={() => setCurrentScreen('home')}
-        className="btn-secondary w-full"
-      >
-        Back to Arena
-      </button>
-    </div>
-  );
-
-  const renderMatchmakingScreen = () => (
-    <div className="space-y-6">
-      <MatchLobby
-        variant={matchmakingMode}
-        onStartBattle={handleStartBattle}
-        onCancelMatch={handleBackToHome}
-      />
-    </div>
-  );
-
-  const renderBattleScreen = () => (
-    <div className="space-y-6">
-      {selectedFighter && (
-        <BattleArena
-          playerFighter={selectedFighter}
-          onBattleEnd={handleBattleEnd}
-        />
+      {userFighters.length === 0 && (
+        <div className="text-center py-12">
+          <p className="text-gray-400 mb-4">You don't have any fighters yet.</p>
+          <button
+            onClick={() => setCurrentScreen('shop')}
+            className="btn-primary"
+          >
+            Visit Shop
+          </button>
+        </div>
       )}
     </div>
   );
-
-  const renderResultScreen = () => (
-    <div className="space-y-6">
-      <div className="glass-card p-6 text-center">
-        <div className={`w-20 h-20 mx-auto mb-4 rounded-full flex items-center justify-center ${
-          battleResult === 'player' 
-            ? 'bg-gradient-to-r from-green-500 to-blue-500' 
-            : 'bg-gradient-to-r from-red-500 to-orange-500'
-        }`}>
-          <span className="text-3xl">
-            {battleResult === 'player' ? '🏆' : '💀'}
-          </span>
-        </div>
-        
-        <h1 className="text-2xl font-bold mb-2">
-          {battleResult === 'player' ? 'Victory!' : 'Defeat!'}
-        </h1>
-        
-        <p className="text-gray-400 mb-6">
-          {battleResult === 'player' 
-            ? 'You have proven your worth in the arena!' 
-            : 'Better luck next time, warrior.'}
-        </p>
-
-        {/* Rewards */}
-        <div className="glass-card p-4 mb-6">
-          <h3 className="font-bold mb-3">Battle Rewards</h3>
-          <div className="space-y-2">
-            <div className="flex justify-between">
-              <span>Tokens Earned:</span>
-              <span className="text-yellow-400">
-                +{battleResult === 'player' ? '100' : '25'}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span>XP Gained:</span>
-              <span className="text-blue-400">+50</span>
-            </div>
-            {battleResult === 'player' && (
-              <div className="flex justify-between">
-                <span>Ranking:</span>
-                <span className="text-green-400">+15</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <button
-            onClick={handleBackToHome}
-            className="btn-primary w-full"
-          >
-            Return to Arena
-          </button>
-          <button
-            onClick={() => handleStartMatchmaking('casual')}
-            className="btn-secondary w-full"
-          >
-            Battle Again
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
-  return (
-    <AppShell>
-      {currentScreen === 'home' && renderHomeScreen()}
-      {currentScreen === 'fighters' && renderFightersScreen()}
-      {currentScreen === 'matchmaking' && renderMatchmakingScreen()}
-      {currentScreen === 'battle' && renderBattleScreen()}
-      {currentScreen === 'result' && renderResultScreen()}
-    </AppShell>
-  );
 }
+
+

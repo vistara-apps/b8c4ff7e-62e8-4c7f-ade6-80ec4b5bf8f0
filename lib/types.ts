@@ -68,3 +68,11 @@ export interface GameState {
   isInBattle: boolean;
   matchmaking: boolean;
 }
+
+export interface Notification {
+  id: string;
+  type: 'success' | 'error' | 'info' | 'warning';
+  title: string;
+  message: string;
+  timestamp: number;
+}
